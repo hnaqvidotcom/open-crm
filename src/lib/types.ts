@@ -1,0 +1,177 @@
+export type Role = "admin" | "manager" | "rep";
+export type StageKind = "open" | "won" | "lost";
+export type Priority = "low" | "medium" | "high";
+export type ActivityType =
+  | "note"
+  | "call"
+  | "email"
+  | "meeting"
+  | "stage_change"
+  | "assignment"
+  | "created"
+  | "updated";
+export type TargetMetric = "deals_won" | "revenue" | "activities" | "leads_contacted";
+
+export interface Profile {
+  id: string;
+  email: string;
+  full_name: string;
+  title: string | null;
+  phone: string | null;
+  role: Role;
+  manager_id: string | null;
+  all_websites: boolean;
+  is_active: boolean;
+  email_notifications: boolean;
+  created_at: string;
+}
+
+export interface Website {
+  id: string;
+  name: string;
+  domain: string | null;
+  color: string;
+  allowed_origins: string[];
+  secret_key_hint: string | null;
+  auto_assign: boolean;
+  is_active: boolean;
+  created_at: string;
+}
+
+export type FieldType =
+  | "text"
+  | "email"
+  | "phone"
+  | "textarea"
+  | "number"
+  | "select"
+  | "radio"
+  | "checkbox"
+  | "date"
+  | "url"
+  | "hidden";
+
+/** Which lead column a form field fills in (everything is also kept in lead.data). */
+export type FieldMapping = "name" | "first_name" | "last_name" | "email" | "phone" | "company" | "message" | "value";
+
+export interface FormField {
+  id: string;
+  key: string;
+  label: string;
+  type: FieldType;
+  required: boolean;
+  placeholder?: string;
+  options?: string[];
+  mapTo?: FieldMapping | null;
+}
+
+export interface FormSettings {
+  successMessage?: string;
+  redirectUrl?: string;
+  notifyEmails?: string[];
+  defaultTags?: string[];
+}
+
+export interface CrmForm {
+  id: string;
+  website_id: string;
+  name: string;
+  description: string | null;
+  fields: FormField[];
+  settings: FormSettings;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Stage {
+  id: string;
+  name: string;
+  kind: StageKind;
+  position: number;
+  color: string;
+}
+
+export interface PersonalStage {
+  id: string;
+  user_id: string;
+  stage_id: string;
+  name: string;
+  position: number;
+}
+
+export interface Lead {
+  id: string;
+  number: number;
+  website_id: string | null;
+  form_id: string | null;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  company: string | null;
+  message: string | null;
+  value: number;
+  currency: string;
+  priority: Priority;
+  tags: string[];
+  stage_id: string | null;
+  personal_stage_id: string | null;
+  assigned_to: string | null;
+  assigned_at: string | null;
+  source: string;
+  data: Record<string, unknown>;
+  meta: Record<string, unknown>;
+  position: number;
+  next_follow_up_at: string | null;
+  first_contacted_at: string | null;
+  won_at: string | null;
+  lost_at: string | null;
+  lost_reason: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Activity {
+  id: string;
+  lead_id: string;
+  user_id: string | null;
+  type: ActivityType;
+  content: string | null;
+  meta: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface Task {
+  id: string;
+  lead_id: string | null;
+  title: string;
+  notes: string | null;
+  due_at: string | null;
+  completed_at: string | null;
+  assigned_to: string;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface Target {
+  id: string;
+  user_id: string;
+  metric: TargetMetric;
+  period_start: string;
+  period_end: string;
+  target_value: number;
+  created_at: string;
+}
+
+export interface Notification {
+  id: string;
+  title: string;
+  body: string | null;
+  link: string | null;
+  read_at: string | null;
+  created_at: string;
+}
+
+export type ActionResult<T = undefined> =
+  | { ok: true; data?: T; message?: string }
+  | { ok: false; error: string };

@@ -1,36 +1,207 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Open CRM
 
-## Getting Started
+A lean, open-source internal CRM for sales teams that sell through **several websites**.
+Every website gets its own forms and API endpoint. Submissions land in one shared pipeline,
+managers assign them to reps, and every rep works their own Kanban board with targets set by their manager.
 
-First, run the development server:
+Built with **Next.js 16**, **Tailwind CSS 4**, **Supabase** (Postgres, auth, row level security) and **Resend** (email).
+Free to self-host. MIT licensed.
+
+---
+
+## Features
+
+**Lead capture**
+- Unlimited websites, each with its own color, allowed origins, team and server-side API key
+- Form builder per website: drag-to-reorder fields, 11 field types, required fields, options, live preview
+- Map any field onto the lead (name, first/last name, email, phone, company, message, deal value); everything else is kept as raw submission data
+- Public submit API that accepts JSON, URL-encoded and multipart data, so plain HTML forms work with no JavaScript
+- Origin allow-list, honeypot spam trap, per-IP rate limiting, validation errors returned per field
+- UTM, `gclid`/`fbclid`, page URL and referrer tracking
+- Copy-paste snippets for HTML, `fetch` and cURL on every form
+
+**Sales workflow**
+- Leads table with search, filters (status, stage, website, owner), sorting, bulk assign and delete, and CSV export
+- Lead page with a stage stepper, activity timeline (notes, calls, emails, meetings, plus automatic stage and assignment history), tasks, deal value, priority, tags and follow-up date
+- Manual or **round-robin auto-assignment** per website
+- **Kanban pipeline**:
+  - *Team board* for managers and admins (filter by rep or website)
+  - *My board* for everyone, where each rep can add **personal columns** under any official stage (for example "Left voicemail" under *Contacted*)
+- Tasks and follow-ups (overdue, today, this week)
+- **Targets**: deals won, revenue, activities and leads contacted, per person and period, with live progress and pacing
+- Dashboards for admins, managers and reps
+- In-app notifications, and email on assignment and on new submissions
+
+**Security**
+- Invite-only accounts with three roles: **Admin**, **Manager** and **Sales rep / SDR**
+- Email + password, then a **one-time code by email on every login** (sent through Resend)
+- The browser gets no session until the code is confirmed
+- Every permission is enforced in Postgres with row level security, not only in the UI
+
+## Roles
+
+| | Admin | Manager | Sales rep / SDR |
+|---|---|---|---|
+| See leads | All | Their team's leads, plus unassigned leads on their websites | Only leads assigned to them |
+| Assign leads | To anyone | To themselves and their reps | — |
+| Kanban | Team board + My board | Team board + My board | My board (with personal columns) |
+| Set targets | For anyone | For their reps | — (sees their own) |
+| Invite people | Any role | Reps, onto their own team | — |
+| Websites, forms, pipeline stages | ✓ | — | — |
+
+People can be linked to specific websites, or to **all websites**, including ones added later.
+
+---
+
+## Setup
+
+You need Node 20.9 or newer, a free [Supabase](https://supabase.com) project and a free [Resend](https://resend.com) account.
+
+### 1. Database
+
+1. Create a Supabase project.
+2. Open **SQL Editor**, paste the contents of [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) and run it.
+   This creates the tables, the security rules and a default pipeline.
+3. Go to **Authentication → Sign In / Providers**. Turn off **Allow new users to sign up**, but keep the **Email** provider itself enabled — the CRM signs people in with email + password.
+   Accounts are created only through invitations, which the server creates with the service key.
+
+### 2. Email
+
+1. In Resend, add and verify your sending domain.
+2. Create an API key.
+
+### 3. Environment
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Variable | Where to find it |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Project Settings → API |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Same page: the anon / publishable key |
+| `SUPABASE_SERVICE_ROLE_KEY` | Same page: the service_role / secret key. **Server only.** |
+| `RESEND_API_KEY` | Resend → API Keys. If you leave it empty in development, emails print to the terminal. |
+| `EMAIL_FROM` | For example `Acme CRM <crm@acme.com>`, on your verified domain |
+| `AUTH_SECRET` | `openssl rand -base64 32` |
+| `NEXT_PUBLIC_APP_URL` | The URL the CRM runs on. It's used in emails and form snippets. |
+| `INITIAL_ADMIN_EMAIL` | Your email. Only this address can create the first admin. |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### 4. Run it
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm install
+npm run dev
+```
 
-## Learn More
+Open <http://localhost:3000/setup> to create the first admin account, then sign in.
+From there:
 
-To learn more about Next.js, take a look at the following resources:
+1. **Websites & forms → Add website.** Copy the secret key it shows you once.
+2. Edit the starter **Contact form**, or create more forms.
+3. **Team → Invite** your managers and reps, and choose their websites.
+4. Paste a snippet from the form's **Integrate** tab into your website.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Deploy
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Any Node host works. On **Vercel**: import the repository, add the same environment variables
+(set `NEXT_PUBLIC_APP_URL` to the production URL), and deploy.
 
-## Deploy on Vercel
+---
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Website integration (API)
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Base URL: `https://your-crm.example.com/api/v1`
+
+### Submit a form
+
+`POST /forms/{formId}/submit`
+
+```js
+await fetch("https://your-crm.example.com/api/v1/forms/FORM_ID/submit", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    name: "Jane Cooper",
+    email: "jane@acme.com",
+    message: "I'd like a quote",
+    utm_source: "google", // optional tracking: utm_*, gclid, fbclid, page_url, referrer
+  }),
+});
+```
+
+Or with no JavaScript at all:
+
+```html
+<form action="https://your-crm.example.com/api/v1/forms/FORM_ID/submit" method="POST">
+  <input name="name" required />
+  <input name="email" type="email" required />
+  <input name="_hp" style="display:none" tabindex="-1" autocomplete="off" /> <!-- spam trap -->
+  <button>Send</button>
+</form>
+```
+
+| Response | Meaning |
+|---|---|
+| `201 { ok, id, message }` | Lead created |
+| `422 { ok: false, fields: { key: message } }` | Validation failed |
+| `403` | The request came from an origin that isn't in the website's allowed origins |
+| `401` | The `X-Api-Key` header was sent but is wrong |
+| `404` | The form doesn't exist, or the form or website is switched off |
+| `429` | Too many submissions from this IP (15 per website per 10 minutes) |
+
+Plain HTML posts get a thank-you page, or a redirect if you set **Redirect URL** in the form settings.
+
+**From your server:** send the website's secret key as `X-Api-Key: crm_sk_…`. This skips the origin check
+and the rate limit, and marks the lead's source as `api`. Never put this key in browser code.
+
+### Get a form's definition
+
+`GET /forms/{formId}` returns the fields (key, label, type, required, options), so a site can render the form dynamically.
+
+---
+
+## How login works
+
+1. The user enters an email and password. The server checks them with Supabase without creating a browser session.
+2. The server emails a 6-digit code through Resend. The pending Supabase session is encrypted (AES-256-GCM) and stored server-side.
+3. The user enters the code. It's valid for 10 minutes, allows 5 attempts, and can be resent after 30 seconds. Only then is the session written to the browser's cookies.
+
+Password reset and invitations use single-use, hashed tokens that are also emailed through Resend.
+The Supabase built-in emails are never used.
+
+## Project structure
+
+```
+src/
+  app/
+    (auth)/            login, OTP verify, invite, password reset, first-run setup
+    (app)/             signed-in app: dashboard, leads, pipeline, tasks, targets, websites, team, settings
+      actions/         server actions (each one re-checks the user)
+    api/v1/forms/      public form API
+  components/          UI kit + app components
+  lib/                 Supabase clients, auth, email, form validation, helpers
+  proxy.ts             session refresh + auth redirects
+supabase/
+  migrations/          schema, triggers, row level security
+  tests/               permission tests (run with `npm run test:db`)
+```
+
+## Development
+
+```bash
+npm run lint        # ESLint
+npm run typecheck   # TypeScript
+npm run test:db     # run the migration in an in-memory Postgres and test every permission rule
+npm run build
+```
+
+## Contributing
+
+Issues and pull requests are welcome. Please run the checks above before opening a PR.
+If you change the database, add a new numbered migration in `supabase/migrations`
+rather than editing `0001_init.sql`, and extend `supabase/tests/rls.test.mjs`.
+
+## License
+
+[MIT](LICENSE)
