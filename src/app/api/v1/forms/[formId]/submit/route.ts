@@ -2,6 +2,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseSubmission } from "@/lib/forms";
 import { allowedOrigin, apiKeyMatches, ipHash, isRateLimited, loadForm, notifyNewLead } from "@/lib/submissions";
+import { hostnamesFromOrigins, verifyTurnstile, type TurnstileStatus } from "@/lib/turnstile";
 
 const HONEYPOT_KEYS = ["_hp", "_gotcha", "website_url_hp"];
 
@@ -93,6 +94,36 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/v1/form
     return NextResponse.json({ ok: false, error: "Too many submissions. Please try again later." }, { status: 429, headers });
   }
 
+  // Bot check: Cloudflare Turnstile. Server-to-server calls with a valid API key skip it.
+  let turnstileStatus: TurnstileStatus | undefined;
+  const turnstile = form.settings.turnstile;
+  if (!trusted && turnstile && turnstile.mode !== "off") {
+    const rawToken = body.turnstile_token ?? body["cf-turnstile-response"];
+    const result = await verifyTurnstile({
+      token: typeof rawToken === "string" ? rawToken : null,
+      remoteIp: request.headers.get("cf-connecting-ip") ?? ip,
+      hostnames: hostnamesFromOrigins(website.allowed_origins),
+      action: turnstile.action || null,
+    });
+    turnstileStatus = result.status;
+    if (result.status !== "verified") {
+      const log = result.status === "not_configured" ? console.error : console.warn;
+      log(`[submit] turnstile ${result.status} (mode=${turnstile.mode}, form=${form.id})`, result.errors.join(",") || "");
+    }
+    // Only a missing or rejected token blocks. If Cloudflare is unreachable or the secret
+    // isn't set, keep the lead (flagged) rather than lose a possibly real customer.
+    if (turnstile.mode === "enforce" && (result.status === "missing" || result.status === "failed")) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Validation failed",
+          fields: { turnstile_token: "We couldn't verify you're human. Please try again." },
+        },
+        { status: 422, headers },
+      );
+    }
+  }
+
   const parsed = parseSubmission(form.fields, body);
   if (Object.keys(parsed.errors).length) {
     return NextResponse.json({ ok: false, error: "Validation failed", fields: parsed.errors }, { status: 422, headers });
@@ -121,6 +152,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/v1/form
         user_agent: request.headers.get("user-agent")?.slice(0, 300) ?? null,
         origin: requestOrigin,
         referrer: parsed.tracking.referrer ?? request.headers.get("referer"),
+        ...(turnstileStatus ? { turnstile: turnstileStatus } : {}),
       },
     })
     .select("id, number, name, email")

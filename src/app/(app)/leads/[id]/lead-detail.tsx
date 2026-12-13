@@ -491,7 +491,7 @@ function LeadTasks({ leadId, tasks, people, assignable, meId }: { leadId: string
 }
 
 function TrackingCard({ meta, source }: { meta: Record<string, unknown>; source: string }) {
-  const keys = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "page_url", "referrer", "origin", "gclid", "fbclid"];
+  const keys = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "page_url", "referrer", "origin", "gclid", "fbclid", "turnstile"];
   const rows = keys.filter((k) => meta?.[k]).map((k) => [k, String(meta[k])]);
   return (
     <Card>

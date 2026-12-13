@@ -17,6 +17,7 @@ Free to self-host. MIT licensed.
 - Map any field onto the lead (name, first/last name, email, phone, company, message, deal value); everything else is kept as raw submission data
 - Public submit API that accepts JSON, URL-encoded and multipart data, so plain HTML forms work with no JavaScript
 - Origin allow-list, honeypot spam trap, per-IP rate limiting, validation errors returned per field
+- Optional Cloudflare Turnstile bot check, verified on the server (off, log only, or enforce per form)
 - UTM, `gclid`/`fbclid`, page URL and referrer tracking
 - Copy-paste snippets for HTML, `fetch` and cURL on every form
 
@@ -86,6 +87,7 @@ cp .env.example .env.local
 | `AUTH_SECRET` | `openssl rand -base64 32` |
 | `NEXT_PUBLIC_APP_URL` | The URL the CRM runs on. It's used in emails and form snippets. |
 | `INITIAL_ADMIN_EMAIL` | Your email. Only this address can create the first admin. |
+| `TURNSTILE_SECRET_KEY` | Optional. Cloudflare → Turnstile → your widget's **secret key**. Needed only if a form uses bot protection. |
 
 ### 4. Run it
 
@@ -144,7 +146,7 @@ Or with no JavaScript at all:
 | Response | Meaning |
 |---|---|
 | `201 { ok, id, message }` | Lead created |
-| `422 { ok: false, fields: { key: message } }` | Validation failed |
+| `422 { ok: false, fields: { key: message } }` | Validation failed, or the Turnstile check failed (`fields.turnstile_token`) |
 | `403` | The request came from an origin that isn't in the website's allowed origins |
 | `401` | The `X-Api-Key` header was sent but is wrong |
 | `404` | The form doesn't exist, or the form or website is switched off |
@@ -154,6 +156,23 @@ Plain HTML posts get a thank-you page, or a redirect if you set **Redirect URL**
 
 **From your server:** send the website's secret key as `X-Api-Key: crm_sk_…`. This skips the origin check
 and the rate limit, and marks the lead's source as `api`. Never put this key in browser code.
+
+### Bot protection (Cloudflare Turnstile)
+
+The submit endpoint is public, so a bot can post to it without loading your website. To stop that:
+
+1. Cloudflare → **Turnstile → Add widget**. Add your website's hostnames and copy the site key and secret key.
+2. On your website, render the widget with the **site key** (optionally `data-action="contact"`) and send its token
+   as `turnstile_token` in the JSON body. Plain HTML forms can rely on the widget's own `cf-turnstile-response` input.
+3. In the CRM, set `TURNSTILE_SECRET_KEY` to the **secret key** and redeploy.
+4. Open the form → **Settings → Bot protection**. Start with **Log only**, then switch to **Enforce**.
+
+The CRM accepts a token only if Cloudflare confirms it, it was issued on one of the website's allowed origins, and its
+action matches the form's **Expected action** (if set). In **Enforce** mode a missing or rejected token returns `422`
+with `fields.turnstile_token`. If Cloudflare can't be reached, the lead is still saved and marked `unverified`, so no
+real customer is lost. Every lead shows the result under **Source → turnstile**. Requests with a valid `X-Api-Key` skip
+the check. For local testing use Cloudflare's test keys: secret `1x0000000000000000000000000000000AA` with the token
+`XXXX.DUMMY.TOKEN.XXXX`.
 
 ### Get a form's definition
 

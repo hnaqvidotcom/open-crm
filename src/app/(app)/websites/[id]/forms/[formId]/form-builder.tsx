@@ -6,7 +6,7 @@ import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type D
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Copy, GripVertical, MoreHorizontal, Plus, Trash2 } from "lucide-react";
-import type { CrmForm, FieldType, FormField, FormSettings } from "@/lib/types";
+import type { CrmForm, FieldType, FormField, FormSettings, TurnstileMode } from "@/lib/types";
 import { FIELD_MAPPINGS, FIELD_TYPES } from "@/lib/forms";
 import { cn, randomId, slugify } from "@/lib/utils";
 import { deleteForm, duplicateForm, saveForm } from "@/app/(app)/actions/websites";
@@ -17,7 +17,17 @@ import { CopyButton } from "../../../website-dialogs";
 
 type Tab = "fields" | "settings" | "integrate";
 
-export function FormBuilder({ form, websiteName, apiBase }: { form: CrmForm; websiteName: string; apiBase: string }) {
+export function FormBuilder({
+  form,
+  websiteName,
+  apiBase,
+  turnstileConfigured,
+}: {
+  form: CrmForm;
+  websiteName: string;
+  apiBase: string;
+  turnstileConfigured: boolean;
+}) {
   const [name, setName] = useState(form.name);
   const [description, setDescription] = useState(form.description ?? "");
   const [active, setActive] = useState(form.is_active);
@@ -305,6 +315,51 @@ export function FormBuilder({ form, websiteName, apiBase }: { form: CrmForm; web
                 }
               />
             </Field>
+            <div className="grid gap-3 rounded-lg border border-zinc-200 p-4">
+              <div>
+                <p className="text-sm font-medium text-zinc-900">Bot protection (Cloudflare Turnstile)</p>
+                <p className="mt-0.5 text-xs text-zinc-500">
+                  Your website sends a Turnstile token as <code className="font-mono">turnstile_token</code> (or the widget&apos;s{" "}
+                  <code className="font-mono">cf-turnstile-response</code>). The CRM checks it with Cloudflare and only accepts tokens issued on
+                  this website&apos;s allowed domains. Submissions with an API key skip the check.
+                </p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Mode">
+                  <Select
+                    value={settings.turnstile?.mode ?? "off"}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        turnstile: { action: settings.turnstile?.action, mode: e.target.value as TurnstileMode },
+                      })
+                    }
+                  >
+                    <option value="off">Off</option>
+                    <option value="log">Log only: record the result, never block</option>
+                    <option value="enforce">Enforce: reject failed or missing tokens</option>
+                  </Select>
+                </Field>
+                <Field label="Expected action" hint="Optional. Must match the widget's data-action, e.g. contact">
+                  <Input
+                    value={settings.turnstile?.action ?? ""}
+                    placeholder="contact"
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        turnstile: { mode: settings.turnstile?.mode ?? "off", action: e.target.value.trim() || undefined },
+                      })
+                    }
+                  />
+                </Field>
+              </div>
+              {settings.turnstile && settings.turnstile.mode !== "off" && !turnstileConfigured && (
+                <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  TURNSTILE_SECRET_KEY isn&apos;t set on the server, so nothing is checked yet. Leads are saved and marked
+                  &ldquo;not_configured&rdquo;. Add the secret key in your hosting environment variables and redeploy.
+                </p>
+              )}
+            </div>
             <p className="text-xs text-zinc-500">Remember to save the form after changing settings.</p>
           </div>
         </Card>

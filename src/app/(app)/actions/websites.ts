@@ -167,6 +167,17 @@ const formSchema = z.object({
     redirectUrl: z.union([z.url(), z.literal("")]).optional(),
     notifyEmails: z.array(z.email()).max(10).optional(),
     defaultTags: z.array(z.string().trim().min(1).max(30)).max(10).optional(),
+    turnstile: z
+      .object({
+        mode: z.enum(["off", "log", "enforce"]),
+        action: z
+          .string()
+          .trim()
+          .max(32)
+          .regex(/^[A-Za-z0-9_-]*$/, "Turnstile action can only use letters, numbers, - and _")
+          .optional(),
+      })
+      .optional(),
   }),
 });
 

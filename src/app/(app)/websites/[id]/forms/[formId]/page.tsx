@@ -25,7 +25,12 @@ export default async function FormPage({ params }: PageProps<"/websites/[id]/for
       <Link href={`/websites/${id}`} className="mb-3 inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-zinc-800">
         <ArrowLeft className="size-3.5" /> {website.name}
       </Link>
-      <FormBuilder form={form as CrmForm} websiteName={website.name} apiBase={`${appUrl()}/api/v1`} />
+      <FormBuilder
+        form={form as CrmForm}
+        websiteName={website.name}
+        apiBase={`${appUrl()}/api/v1`}
+        turnstileConfigured={Boolean(process.env.TURNSTILE_SECRET_KEY)}
+      />
     </>
   );
 }

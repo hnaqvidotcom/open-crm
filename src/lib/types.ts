@@ -70,7 +70,11 @@ export interface FormSettings {
   redirectUrl?: string;
   notifyEmails?: string[];
   defaultTags?: string[];
+  /** Cloudflare Turnstile bot check. "log" records the result but never blocks. */
+  turnstile?: { mode: TurnstileMode; action?: string };
 }
+
+export type TurnstileMode = "off" | "log" | "enforce";
 
 export interface CrmForm {
   id: string;
