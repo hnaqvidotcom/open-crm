@@ -7,10 +7,18 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient, createStatelessClient } from "@/lib/supabase/admin";
 import type { ActionResult, StageKind } from "@/lib/types";
 
-export async function updateProfile(input: { full_name: string; title: string; phone: string; email_notifications: boolean }): Promise<ActionResult> {
+export async function updateProfile(input: {
+  full_name: string;
+  title: string;
+  phone: string;
+  email_notifications: boolean;
+  slack_user_id?: string;
+}): Promise<ActionResult> {
   const me = await requireUser();
   const name = input.full_name.trim();
   if (name.length < 2) return { ok: false, error: "Enter your full name." };
+  const slack = (input.slack_user_id ?? "").trim().toUpperCase();
+  if (slack && !/^[UW][A-Z0-9]{6,20}$/.test(slack)) return { ok: false, error: "A Slack member ID looks like U0123ABCD." };
   const supabase = await createClient();
   const { error } = await supabase
     .from("profiles")
@@ -19,6 +27,7 @@ export async function updateProfile(input: { full_name: string; title: string; p
       title: input.title.trim().slice(0, 120) || null,
       phone: input.phone.trim().slice(0, 40) || null,
       email_notifications: input.email_notifications,
+      ...(input.slack_user_id !== undefined ? { slack_user_id: slack || null } : {}),
     })
     .eq("id", me.id);
   if (error) return { ok: false, error: error.message };

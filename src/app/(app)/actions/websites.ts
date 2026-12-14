@@ -7,6 +7,9 @@ import { requireRole } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { generateToken, hashApiKey } from "@/lib/auth/crypto";
 import { defaultFields } from "@/lib/forms";
+import { sendEmail } from "@/lib/email";
+import { receiptEmail } from "@/lib/receipt-email";
+import { mention, postSlackMessage, slackConfigured, slackUserIdFor } from "@/lib/slack";
 import type { ActionResult, FormField, FormSettings } from "@/lib/types";
 
 const websiteSchema = z.object({
@@ -246,4 +249,87 @@ export async function deleteForm(id: string) {
   const { data } = await supabase.from("forms").delete().eq("id", id).select("website_id").single();
   revalidatePath("/websites");
   redirect(data ? `/websites/${data.website_id}` : "/websites");
+}
+
+// --- Follow-ups: receipt email + Slack ------------------------------------------
+const FROM_RE = /^([^<>]{1,80}<\s*)?[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+(\s*>)?$/;
+
+const followupSchema = z.object({
+  receipt_enabled: z.boolean(),
+  receipt_from: z
+    .string()
+    .trim()
+    .max(200)
+    .refine((v) => !v || FROM_RE.test(v), "Sender must look like: Hurtech <hello@hurtechllc.com>"),
+  receipt_reply_to: z.union([z.email("Reply-to must be an email address"), z.literal("")]),
+  booking_url: z.union([z.url({ protocol: /^https$/, message: "Booking link must start with https://" }), z.literal("")]),
+  slack_channel: z
+    .string()
+    .trim()
+    .max(40)
+    .refine((v) => !v || /^[CGD][A-Z0-9]{6,}$/.test(v), "Use the channel ID (starts with C, e.g. C0123ABCD), not its name"),
+});
+
+export async function updateWebsiteFollowups(id: string, input: z.input<typeof followupSchema>): Promise<ActionResult> {
+  await requireRole("admin");
+  const parsed = followupSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const d = parsed.data;
+  if (d.receipt_enabled && !d.receipt_from && !process.env.EMAIL_FROM) return { ok: false, error: "Add a sender address first." };
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("websites")
+    .update({
+      receipt_enabled: d.receipt_enabled,
+      receipt_from: d.receipt_from || null,
+      receipt_reply_to: d.receipt_reply_to || null,
+      booking_url: d.booking_url || null,
+      slack_channel: d.slack_channel || null,
+    })
+    .eq("id", id);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath(`/websites/${id}`);
+  return { ok: true, message: "Follow-up settings saved" };
+}
+
+/** Sends the receipt email for this website to the signed-in admin, as a preview. */
+export async function sendReceiptPreview(id: string): Promise<ActionResult> {
+  const me = await requireRole("admin");
+  const supabase = await createClient();
+  const { data: w } = await supabase
+    .from("websites")
+    .select("name, color, domain, receipt_from, receipt_reply_to, booking_url")
+    .eq("id", id)
+    .maybeSingle();
+  if (!w) return { ok: false, error: "Website not found" };
+  const mail = receiptEmail({
+    brand: w.name,
+    color: w.color,
+    domain: w.domain,
+    leadName: me.full_name || "Preview",
+    leadEmail: me.email,
+    bookingUrl: w.booking_url,
+    canReply: Boolean(w.receipt_reply_to),
+  });
+  const res = await sendEmail({ to: me.email, ...mail, subject: `[Preview] ${mail.subject}`, from: w.receipt_from, replyTo: w.receipt_reply_to });
+  return res.ok ? { ok: true, message: `Preview sent to ${me.email}` } : { ok: false, error: res.error ?? "Could not send" };
+}
+
+/** Posts a test message to this website's Slack channel, tagging the signed-in admin. */
+export async function sendSlackTest(id: string): Promise<ActionResult> {
+  const me = await requireRole("admin");
+  if (!slackConfigured()) return { ok: false, error: "Slack isn't connected: set SLACK_BOT_TOKEN in your hosting and redeploy." };
+  const supabase = await createClient();
+  const { data: w } = await supabase.from("websites").select("name, slack_channel").eq("id", id).maybeSingle();
+  if (!w) return { ok: false, error: "Website not found" };
+  const tag = await slackUserIdFor(me.id);
+  const res = await postSlackMessage({
+    channel: w.slack_channel,
+    text: `${mention(tag, me.full_name || me.email)} Test from the CRM: new leads from ${w.name} will be posted here.`,
+  });
+  if (!res.ok) return { ok: false, error: `Slack: ${res.error}` };
+  return {
+    ok: true,
+    message: tag ? "Posted to Slack and tagged you" : "Posted to Slack, but couldn't find your Slack account by email. Set your Slack member ID in Settings.",
+  };
 }

@@ -8,7 +8,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const supabase = await createClient();
   const [{ data: notifications }, { count: openTasks }] = await Promise.all([
-    supabase.from("notifications").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(15),
+    supabase.from("notifications").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(20),
     supabase
       .from("tasks")
       .select("id", { count: "exact", head: true })

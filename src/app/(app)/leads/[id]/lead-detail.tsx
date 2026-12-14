@@ -17,9 +17,10 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import type { Activity, CrmForm, Lead, Profile, Role, Stage, Task, Website } from "@/lib/types";
+import type { Activity, CrmForm, Lead, LeadDelivery, Profile, Role, Stage, Task, Website } from "@/lib/types";
 import { byIdClient, cn, formatMoney, toDateInput } from "@/lib/utils";
-import { addActivity, assignLeads, deleteActivity, deleteLeadAndReturn, updateLead } from "../../actions/leads";
+import { addActivity, assignLeads, deleteActivity, deleteLeadAndReturn, updateLead, updateLeadSocials } from "../../actions/leads";
+import { SocialLinksCard } from "@/components/app/social-links";
 import { createTask, deleteTask, toggleTask } from "../../actions/tasks";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
@@ -37,6 +38,7 @@ type Props = {
   websites: Website[];
   assignable: Profile[];
   form: Pick<CrmForm, "name" | "fields"> | null;
+  deliveries: LeadDelivery[];
 };
 
 const ACTIVITY_TYPES = [
@@ -46,7 +48,7 @@ const ACTIVITY_TYPES = [
   { value: "meeting", label: "Meeting", icon: Users },
 ] as const;
 
-export function LeadDetail({ me, lead, activities, tasks, stages, profiles, websites, assignable, form }: Props) {
+export function LeadDetail({ me, lead, activities, tasks, stages, profiles, websites, assignable, form, deliveries }: Props) {
   const people = byIdClient(profiles);
   const stageMap = byIdClient(stages);
   const website = websites.find((w) => w.id === lead.website_id);
@@ -178,6 +180,8 @@ export function LeadDetail({ me, lead, activities, tasks, stages, profiles, webs
 
           <DetailsCard lead={lead} />
 
+          <SocialLinksCard links={lead.socials ?? []} onSave={(links) => updateLeadSocials(lead.id, links)} />
+
           <LeadTasks leadId={lead.id} tasks={tasks} people={people} assignable={assignable} meId={me.id} />
 
           {Object.keys(lead.data ?? {}).length > 0 && (
@@ -193,6 +197,8 @@ export function LeadDetail({ me, lead, activities, tasks, stages, profiles, webs
               </dl>
             </Card>
           )}
+
+          {deliveries.length > 0 && <FollowupsCard deliveries={deliveries} />}
 
           <TrackingCard meta={lead.meta} source={lead.source} />
         </div>
@@ -508,6 +514,33 @@ function TrackingCard({ meta, source }: { meta: Record<string, unknown>; source:
           ))}
         </dl>
       )}
+    </Card>
+  );
+}
+
+const DELIVERY_TONE = { sent: "green", sending: "zinc", skipped: "amber", failed: "red" } as const;
+
+function FollowupsCard({ deliveries }: { deliveries: LeadDelivery[] }) {
+  return (
+    <Card>
+      <CardHeader title="Follow-ups" description="Confirmation email to the lead and Slack alerts." />
+      <ul className="divide-y divide-zinc-50 px-5 py-1">
+        {deliveries.map((d) => (
+          <li key={d.id} className="flex items-start gap-3 py-2.5">
+            <span className="mt-0.5 w-16 shrink-0 text-xs font-medium text-zinc-500">{d.channel === "receipt" ? "Email" : "Slack"}</span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={DELIVERY_TONE[d.status]}>{d.status}</Badge>
+                <Time value={d.created_at} mode="ago" className="text-[11px] text-zinc-400" />
+              </div>
+              <p className="mt-0.5 text-xs break-words text-zinc-600">
+                {d.channel === "receipt" ? `To ${d.recipient ?? "—"}` : null}
+                {d.detail ? `${d.channel === "receipt" ? " · " : ""}${d.detail}` : null}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }

@@ -4,7 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
+  Columns3,
   CheckSquare,
+  Gauge,
+  Send,
   Globe,
   KanbanSquare,
   LayoutDashboard,
@@ -33,6 +36,12 @@ const NAV: { href: string; label: string; icon: React.ElementType; roles?: Role[
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
+const OUTREACH_NAV: { href: string; label: string; icon: React.ElementType }[] = [
+  { href: "/outreach", label: "Overview", icon: Gauge },
+  { href: "/outreach/prospects", label: "Prospects", icon: Send },
+  { href: "/outreach/board", label: "Outreach board", icon: Columns3 },
+];
+
 export function Sidebar({ me, badges }: { me: Me; badges: { tasks: number } }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -43,22 +52,14 @@ export function Sidebar({ me, badges }: { me: Me; badges: { tasks: number } }) {
         const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
         const count = item.badge ? badges[item.badge] : 0;
         return (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={() => setOpen(false)}
-            className={cn(
-              "group flex items-center gap-3 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors",
-              active ? "bg-zinc-100 text-zinc-900" : "text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900",
-            )}
-          >
-            <item.icon className={cn("size-4", active ? "text-brand-600" : "text-zinc-400 group-hover:text-zinc-600")} />
-            <span className="flex-1">{item.label}</span>
-            {count > 0 && (
-              <span className="rounded-full bg-brand-600 px-1.5 text-[10px] leading-4 font-semibold text-white">{count}</span>
-            )}
-          </Link>
+          <NavLink key={item.href} href={item.href} label={item.label} icon={item.icon} active={active} count={count} onClick={() => setOpen(false)} />
         );
+      })}
+      <p className="mt-5 mb-1 px-2.5 text-[11px] font-semibold tracking-wide text-zinc-400 uppercase">Outreach</p>
+      {OUTREACH_NAV.map((item) => {
+        const active =
+          item.href === "/outreach" ? pathname === "/outreach" : pathname === item.href || pathname.startsWith(`${item.href}/`);
+        return <NavLink key={item.href} href={item.href} label={item.label} icon={item.icon} active={active} onClick={() => setOpen(false)} />;
       })}
     </nav>
   );
@@ -107,5 +108,36 @@ export function Sidebar({ me, badges }: { me: Me; badges: { tasks: number } }) {
         </div>
       )}
     </>
+  );
+}
+
+function NavLink({
+  href,
+  label,
+  icon: Icon,
+  active,
+  count = 0,
+  onClick,
+}: {
+  href: string;
+  label: string;
+  icon: React.ElementType;
+  active: boolean;
+  count?: number;
+  onClick: () => void;
+}) {
+  return (
+    <Link
+      href={href}
+      onClick={onClick}
+      className={cn(
+        "group flex items-center gap-3 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors",
+        active ? "bg-zinc-100 text-zinc-900" : "text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900",
+      )}
+    >
+      <Icon className={cn("size-4", active ? "text-brand-600" : "text-zinc-400 group-hover:text-zinc-600")} />
+      <span className="flex-1">{label}</span>
+      {count > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-[10px] leading-4 font-semibold text-white">{count}</span>}
+    </Link>
   );
 }

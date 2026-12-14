@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth/dal";
-import { getPersonalStages, getStages } from "@/lib/data";
+import { getOutreachStages, getPersonalStages, getStages } from "@/lib/data";
 import { PageHeader } from "@/components/ui/misc";
+import { OutreachStagesEditor } from "./outreach-stages";
 import { PasswordCard, PersonalStagesCard, PipelineEditor, ProfileCard } from "./settings-forms";
 
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const me = await requireUser();
-  const [stages, personal] = await Promise.all([getStages(), getPersonalStages(me.id)]);
+  const [stages, personal, outreachStages] = await Promise.all([getStages(), getPersonalStages(me.id), getOutreachStages()]);
 
   return (
     <>
@@ -18,6 +19,7 @@ export default async function SettingsPage() {
         <PasswordCard />
         <PersonalStagesCard stages={stages} personal={personal} />
         {me.role === "admin" && <PipelineEditor stages={stages} />}
+        {me.role === "admin" && <OutreachStagesEditor stages={outreachStages} />}
       </div>
     </>
   );

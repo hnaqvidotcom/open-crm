@@ -23,6 +23,7 @@ export interface Profile {
   all_websites: boolean;
   is_active: boolean;
   email_notifications: boolean;
+  slack_user_id?: string | null;
   created_at: string;
 }
 
@@ -36,6 +37,11 @@ export interface Website {
   auto_assign: boolean;
   is_active: boolean;
   created_at: string;
+  receipt_enabled?: boolean;
+  receipt_from?: string | null;
+  receipt_reply_to?: string | null;
+  booking_url?: string | null;
+  slack_channel?: string | null;
 }
 
 export type FieldType =
@@ -131,6 +137,7 @@ export interface Lead {
   won_at: string | null;
   lost_at: string | null;
   lost_reason: string | null;
+  socials: string[];
   created_at: string;
   updated_at: string;
 }
@@ -179,3 +186,67 @@ export interface Notification {
 export type ActionResult<T = undefined> =
   | { ok: true; data?: T; message?: string }
   | { ok: false; error: string };
+
+export interface LeadDelivery {
+  id: string;
+  lead_id: string;
+  channel: "receipt" | "slack";
+  status: "sending" | "sent" | "skipped" | "failed";
+  recipient: string | null;
+  detail: string | null;
+  created_at: string;
+}
+
+// --- Outreach -----------------------------------------------------------------
+export type OutreachEvent = "connection_sent" | "connected" | "message_sent" | "replied" | "meeting_booked";
+export type OutreachActivityType = OutreachEvent | "note" | "stage_change" | "assignment" | "created" | "converted";
+export type OutreachMetric = "connection_sent" | "message_sent" | "replied" | "meeting_booked";
+
+export interface OutreachStage {
+  id: string;
+  name: string;
+  kind: StageKind;
+  position: number;
+  color: string;
+  event: OutreachEvent | null;
+}
+
+export interface Prospect {
+  id: string;
+  number: number;
+  full_name: string;
+  linkedin: string | null;
+  headline: string | null;
+  company: string | null;
+  location: string | null;
+  emails: string[];
+  phones: string[];
+  socials: string[];
+  notes: string | null;
+  tags: string[];
+  stage_id: string | null;
+  owner_id: string | null;
+  position: number;
+  next_follow_up_at: string | null;
+  last_contacted_at: string | null;
+  converted_lead_id: string | null;
+  converted_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProspectActivity {
+  id: string;
+  prospect_id: string;
+  user_id: string | null;
+  type: OutreachActivityType;
+  content: string | null;
+  meta: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface OutreachTarget {
+  user_id: string;
+  metric: OutreachMetric;
+  daily_target: number;
+}

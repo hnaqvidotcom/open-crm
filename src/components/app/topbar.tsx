@@ -2,14 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
-import { Bell, LogOut, Search, Settings } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { LogOut, Search, Settings } from "lucide-react";
 import type { Notification, Role } from "@/lib/types";
-import { cn } from "@/lib/utils";
 import { logoutAction } from "@/app/(auth)/actions";
-import { markNotificationsRead } from "@/app/(app)/actions/notifications";
+import { NotificationBell } from "./notification-bell";
 import { Avatar } from "@/components/ui/misc";
-import { Time } from "@/components/ui/time";
 
 type Me = { id: string; name: string; email: string; role: Role };
 
@@ -28,12 +26,8 @@ function useOutside(onOutside: () => void) {
 export function Topbar({ me, notifications }: { me: Me; notifications: Notification[] }) {
   const router = useRouter();
   const [q, setQ] = useState("");
-  const [openBell, setOpenBell] = useState(false);
   const [openUser, setOpenUser] = useState(false);
-  const [, startTransition] = useTransition();
-  const bellRef = useOutside(() => setOpenBell(false));
   const userRef = useOutside(() => setOpenUser(false));
-  const unread = notifications.filter((n) => !n.read_at).length;
 
   return (
     <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-zinc-200/80 bg-white/80 px-4 pl-14 backdrop-blur sm:px-8 lg:pl-8">
@@ -54,39 +48,7 @@ export function Topbar({ me, notifications }: { me: Me; notifications: Notificat
       </form>
 
       <div className="ml-auto flex items-center gap-1">
-        <div ref={bellRef} className="relative">
-          <button
-            onClick={() => {
-              setOpenBell((v) => !v);
-              if (!openBell && unread) startTransition(() => markNotificationsRead());
-            }}
-            className="relative rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800"
-            aria-label="Notifications"
-          >
-            <Bell className="size-4.5" />
-            {unread > 0 && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-red-500 ring-2 ring-white" />}
-          </button>
-          {openBell && (
-            <div className="absolute right-0 mt-2 w-80 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl">
-              <div className="border-b border-zinc-100 px-4 py-3 text-sm font-semibold">Notifications</div>
-              <div className="scroll-thin max-h-96 overflow-y-auto">
-                {notifications.length === 0 && <p className="px-4 py-8 text-center text-sm text-zinc-500">You&apos;re all caught up.</p>}
-                {notifications.map((n) => (
-                  <Link
-                    key={n.id}
-                    href={n.link || "#"}
-                    onClick={() => setOpenBell(false)}
-                    className={cn("block border-b border-zinc-50 px-4 py-3 hover:bg-zinc-50", !n.read_at && "bg-brand-50/40")}
-                  >
-                    <p className="text-sm font-medium text-zinc-900">{n.title}</p>
-                    {n.body && <p className="truncate text-xs text-zinc-500">{n.body}</p>}
-                    <Time value={n.created_at} mode="ago" className="mt-1 block text-[11px] text-zinc-400" />
-                  </Link>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+        <NotificationBell initial={notifications} />
 
         <div ref={userRef} className="relative">
           <button onClick={() => setOpenUser((v) => !v)} className="rounded-full p-0.5 hover:bg-zinc-100" aria-label="Account menu">

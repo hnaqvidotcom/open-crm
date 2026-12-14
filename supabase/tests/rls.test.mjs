@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const db = new PGlite();
 process.on("unhandledRejection", (e) => { console.error("ERROR:", e.message, e.where ?? "", e.position ?? ""); process.exit(1); });
-const mig = readFileSync(fileURLToPath(new URL("../migrations/0001_init.sql", import.meta.url)), "utf8");
+const migrations = ["0001_init.sql", "0002_followups_outreach.sql"].map((f) => readFileSync(fileURLToPath(new URL(`../migrations/${f}`, import.meta.url)), "utf8"));
 
 await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
@@ -24,8 +24,8 @@ await db.exec(`
   alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 `);
-await db.exec(mig);
-console.log("migration OK");
+for (const mig of migrations) await db.exec(mig);
+console.log("migrations OK");
 
 const U = { A: "00000000-0000-0000-0000-00000000000a", M: "00000000-0000-0000-0000-00000000000b", R1: "00000000-0000-0000-0000-0000000000c1", R2: "00000000-0000-0000-0000-0000000000c2" };
 for (const [k, id] of Object.entries(U)) await db.query(`insert into auth.users values ($1, $2)`, [id, k + "@x.com"]);
@@ -141,6 +141,46 @@ check("authenticated can't call round robin", !!(await throws(U.A, `select next_
 
 // server-only tables
 check("login_challenges hidden", (await as(U.A, "select * from login_challenges")).rows.length === 0);
+
+// --- 0002: receipt limit ------------------------------------------------------
+const L2 = "20000000-0000-0000-0000-000000000002";
+const c1 = (await db.query(`select claim_receipt('${L2}', 'Jane@Example.com') as id`)).rows[0].id;
+const c2 = (await db.query(`select claim_receipt('${L2}', 'jane@example.com ') as id`)).rows[0].id;
+check("first receipt claimed, second within 24h skipped", !!c1 && c2 === null);
+check("skip is recorded", (await db.query(`select count(*)::int n from lead_deliveries where status='skipped'`)).rows[0].n === 1);
+await db.exec(`update lead_deliveries set status='failed' where id='${c1}'`);
+check("failed receipt doesn't block a retry", !!(await db.query(`select claim_receipt('${L2}', 'jane@example.com') as id`)).rows[0].id);
+check("authenticated can't call claim_receipt", !!(await throws(U.A, `select claim_receipt('${L2}', 'x@y.com')`)));
+check("rep sees deliveries of own lead only", (await as(U.R1, "select lead_id from lead_deliveries")).rows.every((r) => r.lead_id === L2) && (await as(U.R2, "select * from lead_deliveries")).rows.length === 0);
+check("rep can save socials on own lead", (await as(U.R1, `update leads set socials='["https://linkedin.com/in/x"]' where id='${L2}' returning id`)).rows.length === 1);
+
+// --- 0002: outreach ------------------------------------------------------------
+const p1 = (await as(U.R1, `insert into prospects (full_name, linkedin) values ('P One','pone') returning id, owner_id, stage_id`)).rows[0];
+check("rep creates prospect, owner defaults to self", p1.owner_id === U.R1 && !!p1.stage_id);
+check("rep cannot create prospect for someone else", !!(await throws(U.R1, `insert into prospects (full_name, owner_id) values ('x','${U.R2}')`)));
+await as(U.R2, `insert into prospects (full_name, linkedin) values ('P Two','ptwo')`);
+check("duplicate LinkedIn username rejected", !!(await throws(U.R2, `insert into prospects (full_name, linkedin) values ('dupe','PONE')`)));
+check("rep sees only own prospects", names(await as(U.R1, "select full_name as name from prospects")) === "P One");
+check("manager sees team prospects", names(await as(U.M, "select full_name as name from prospects")) === "P One");
+check("admin sees all prospects", (await as(U.A, "select id from prospects")).rows.length === 2);
+check("rep can't move prospect to another owner", !!(await throws(U.R1, `update prospects set owner_id='${U.R2}' where id='${p1.id}'`)));
+const sent = (await db.query("select id from outreach_stages where event='connection_sent'")).rows[0].id;
+const msg = (await db.query("select id from outreach_stages where event='message_sent'")).rows[0].id;
+await as(U.R1, `update prospects set stage_id='${sent}' where id='${p1.id}'`);
+await as(U.R1, `update prospects set stage_id='${msg}' where id='${p1.id}'`);
+await as(U.R1, `update prospects set stage_id='${sent}' where id='${p1.id}'`);
+const pa = (await as(U.R1, `select type, user_id from prospect_activities where prospect_id='${p1.id}'`)).rows;
+check("stage events logged once per prospect, by the user", pa.filter((a) => a.type === "connection_sent").length === 1 && pa.filter((a) => a.type === "message_sent").length === 1 && pa.find((a) => a.type === "connection_sent").user_id === U.R1);
+check("last_contacted_at set by contact stages", !!(await db.query(`select last_contacted_at from prospects where id='${p1.id}'`)).rows[0].last_contacted_at);
+check("rep logs a follow-up message", (await as(U.R1, `insert into prospect_activities (prospect_id,user_id,type) values ('${p1.id}','${U.R1}','message_sent') returning id`)).rows.length === 1);
+check("rep can't fake a system activity", !!(await throws(U.R1, `insert into prospect_activities (prospect_id,user_id,type) values ('${p1.id}','${U.R1}','converted')`)));
+check("rep can't log on others' prospects", !!(await throws(U.R2, `insert into prospect_activities (prospect_id,user_id,type) values ('${p1.id}','${U.R2}','note')`)));
+check("manager reassigns within team", (await as(U.M, `update prospects set owner_id='${U.M}' where id='${p1.id}' returning id`)).rows.length === 1);
+check("manager sets team rep outreach target", (await as(U.M, `insert into outreach_targets (user_id, metric, daily_target) values ('${U.R1}','connection_sent',25) returning user_id`)).rows.length === 1);
+check("manager can't set other team's target", !!(await throws(U.M, `insert into outreach_targets (user_id, metric, daily_target) values ('${U.R2}','connection_sent',25)`)));
+check("rep can't set own target", !!(await throws(U.R1, `insert into outreach_targets (user_id, metric, daily_target) values ('${U.R1}','message_sent',5)`)));
+check("rep reads own target", (await as(U.R1, "select * from outreach_targets")).rows.length === 1);
+check("rep can't edit outreach stages", !!(await throws(U.R1, `insert into outreach_stages (name) values ('x')`)));
 
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED");
 process.exit(fails ? 1 : 0);

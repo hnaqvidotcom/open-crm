@@ -31,7 +31,19 @@ Free to self-host. MIT licensed.
 - Tasks and follow-ups (overdue, today, this week)
 - **Targets**: deals won, revenue, activities and leads contacted, per person and period, with live progress and pacing
 - Dashboards for admins, managers and reps
-- In-app notifications, and email on assignment and on new submissions
+- In-app notifications with a sound for new leads, and email on assignment and on new submissions
+- Paste a lead's social profiles (LinkedIn, X, Instagram…) onto the lead page
+
+**When a lead comes in**
+- Optional **receipt email** to the person who filled in the form ("we've received your request, we'll be in touch within 24 hours"), with a **Book a meeting** button (Calendly or any link). From, reply-to and booking link are set per website; at most one receipt per email address per 24 hours
+- **Slack** message in a channel, tagging the assigned rep (matched to Slack by email). If the lead is assigned later, the rep is tagged then
+
+**LinkedIn / cold outreach** (a separate section, apart from website leads)
+- Prospects with LinkedIn username, emails, phone numbers, other social links, notes and tags
+- Outreach stages (Identified → Connection sent → Connected → Messaged → Replied → Meeting booked), editable by admins
+- One-click logging of connection requests, messages, replies and meetings; a board to drag prospects between stages
+- **Daily outreach targets** per person, with a team view for managers
+- Follow-up reminders, **CSV import** (Sales Navigator, Apollo or any spreadsheet) and **convert to lead** to move a prospect into the main pipeline
 
 **Security**
 - Invite-only accounts with three roles: **Admin**, **Manager** and **Sales rep / SDR**
@@ -48,7 +60,9 @@ Free to self-host. MIT licensed.
 | Kanban | Team board + My board | Team board + My board | My board (with personal columns) |
 | Set targets | For anyone | For their reps | — (sees their own) |
 | Invite people | Any role | Reps, onto their own team | — |
-| Websites, forms, pipeline stages | ✓ | — | — |
+| Outreach prospects | All | Their team's, plus their own | Only their own |
+| Set daily outreach targets | For anyone | For their reps | — (sees their own) |
+| Websites, forms, pipeline and outreach stages | ✓ | — | — |
 
 People can be linked to specific websites, or to **all websites**, including ones added later.
 
@@ -63,6 +77,8 @@ You need Node 20.9 or newer, a free [Supabase](https://supabase.com) project and
 1. Create a Supabase project.
 2. Open **SQL Editor**, paste the contents of [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) and run it.
    This creates the tables, the security rules and a default pipeline.
+   Then do the same with [`supabase/migrations/0002_followups_outreach.sql`](supabase/migrations/0002_followups_outreach.sql) (receipt emails, Slack, social links and the outreach section).
+   Run migrations in order, once each. When you update the CRM, run any new migration **before** deploying the new code.
 3. Go to **Authentication → Sign In / Providers**. Turn off **Allow new users to sign up**, but keep the **Email** provider itself enabled — the CRM signs people in with email + password.
    Accounts are created only through invitations, which the server creates with the service key.
 
@@ -88,6 +104,9 @@ cp .env.example .env.local
 | `NEXT_PUBLIC_APP_URL` | The URL the CRM runs on. It's used in emails and form snippets. |
 | `INITIAL_ADMIN_EMAIL` | Your email. Only this address can create the first admin. |
 | `TURNSTILE_SECRET_KEY` | Optional. Cloudflare → Turnstile → your widget's **secret key**. Needed only if a form uses bot protection. |
+| `SLACK_BOT_TOKEN` | Optional. The `xoxb-…` token of your Slack app (see [Slack](#slack-notifications) below). |
+| `SLACK_CHANNEL_ID` | Optional. Default channel for new-lead messages, for example `C0123ABCDEF`. Each website can override it. |
+| `APP_TIMEZONE` | Optional. Your office time zone for daily outreach targets, for example `Asia/Karachi`. Defaults to `UTC`. |
 
 ### 4. Run it
 
@@ -103,6 +122,26 @@ From there:
 2. Edit the starter **Contact form**, or create more forms.
 3. **Team → Invite** your managers and reps, and choose their websites.
 4. Paste a snippet from the form's **Integrate** tab into your website.
+
+### Receipt emails
+
+On **Websites → your website → When a lead comes in**, turn on the receipt email and set:
+
+- **From**: an address on a domain verified in Resend, for example `Acme <hello@acme.com>`
+- **Reply-to** (optional): where replies to the receipt should go
+- **Booking link** (optional): your Calendly (or other) link. The lead's name and email are filled in for them.
+
+Use **Email me a preview** to see it before turning it on.
+
+### Slack notifications
+
+1. Go to <https://api.slack.com/apps> → **Create New App → From scratch**, and pick your workspace.
+2. **OAuth & Permissions → Bot Token Scopes**: add `chat:write`, `users:read` and `users:read.email`.
+3. **Install to Workspace**, then copy the **Bot User OAuth Token** (`xoxb-…`) into `SLACK_BOT_TOKEN`.
+4. In Slack, open the channel, type `/invite @your-app-name`, and copy the channel ID from the channel's details (bottom of the **About** tab) into `SLACK_CHANNEL_ID`.
+5. Redeploy, then use **Send Slack test** on a website's page.
+
+Reps are tagged by matching their CRM email to their Slack email. If someone uses a different email in Slack, they can paste their Slack member ID under **Settings → Your profile**.
 
 ### Deploy
 

@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
 import type { Role, Website } from "@/lib/types";
 import { ROLE_LABEL } from "@/lib/utils";
-import { deleteWebsite, setWebsiteMembers, updateWebsite } from "../../actions/websites";
+import { deleteWebsite, sendReceiptPreview, sendSlackTest, setWebsiteMembers, updateWebsite, updateWebsiteFollowups } from "../../actions/websites";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Textarea } from "@/components/ui/input";
 import { Avatar, Badge } from "@/components/ui/misc";
@@ -137,5 +137,105 @@ export function MembersEditor({
         Save access
       </Button>
     </div>
+  );
+}
+
+export function FollowupSettings({
+  website,
+  slackReady,
+  defaultChannel,
+}: {
+  website: Website;
+  slackReady: boolean;
+  defaultChannel: boolean;
+}) {
+  const [pending, start] = useTransition();
+  const [testing, startTest] = useTransition();
+  const [enabled, setEnabled] = useState(Boolean(website.receipt_enabled));
+
+  function test(fn: () => Promise<{ ok: boolean; error?: string; message?: string }>) {
+    startTest(async () => {
+      const res = await fn();
+      if (res.ok) toast.success(res.message);
+      else toast.error(res.error);
+    });
+  }
+
+  return (
+    <form
+      className="space-y-5"
+      action={(fd) =>
+        start(async () => {
+          const res = await updateWebsiteFollowups(website.id, {
+            receipt_enabled: fd.get("receipt_enabled") === "on",
+            receipt_from: String(fd.get("receipt_from") ?? ""),
+            receipt_reply_to: String(fd.get("receipt_reply_to") ?? ""),
+            booking_url: String(fd.get("booking_url") ?? ""),
+            slack_channel: String(fd.get("slack_channel") ?? ""),
+          });
+          if (res.ok) toast.success(res.message);
+          else toast.error(res.error);
+        })
+      }
+    >
+      <div className="space-y-3">
+        <Checkbox
+          name="receipt_enabled"
+          checked={enabled}
+          onChange={(e) => setEnabled(e.target.checked)}
+          label={<span className="font-medium text-zinc-900">Email new leads a &ldquo;we&apos;ve received your request&rdquo; message</span>}
+        />
+        <p className="text-xs text-zinc-500">
+          Tells them someone will contact them within 24 hours, with a button to book a meeting. At most one email per address every 24
+          hours, so the form can&apos;t be used to spam someone.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Send from" hint="On a domain verified in Resend">
+            <Input name="receipt_from" defaultValue={website.receipt_from ?? ""} placeholder={`${website.name} <hello@${website.domain || "yourdomain.com"}>`} />
+          </Field>
+          <Field label="Reply-to (optional)" hint="Where replies go. Leave empty if there's no inbox yet.">
+            <Input name="receipt_reply_to" type="email" defaultValue={website.receipt_reply_to ?? ""} placeholder="sales@yourdomain.com" />
+          </Field>
+        </div>
+        <Field label="Booking link" hint="Your Calendly (or other) link. The lead's name and email are pre-filled.">
+          <Input name="booking_url" type="url" defaultValue={website.booking_url ?? ""} placeholder="https://calendly.com/you/discovery-call" />
+        </Field>
+      </div>
+
+      <div className="space-y-3 border-t border-zinc-100 pt-5">
+        <p className="text-sm font-medium text-zinc-900">Slack</p>
+        {!slackReady ? (
+          <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            Slack isn&apos;t connected yet. Add <code className="font-mono">SLACK_BOT_TOKEN</code> and <code className="font-mono">SLACK_CHANNEL_ID</code> in
+            your hosting&apos;s environment variables and redeploy (see the README).
+          </p>
+        ) : (
+          <p className="text-xs text-zinc-500">
+            New leads are posted to Slack and the assigned rep is tagged (matched by email). Assigning a lead later tags the new owner.
+          </p>
+        )}
+        <Field
+          label="Channel ID for this website (optional)"
+          hint={defaultChannel ? "Leave empty to use the default channel (SLACK_CHANNEL_ID)." : "No default channel set, so add one here or set SLACK_CHANNEL_ID."}
+        >
+          <Input name="slack_channel" defaultValue={website.slack_channel ?? ""} placeholder="C0123ABCD" className="font-mono" />
+        </Field>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 pt-4">
+        <div className="flex gap-2">
+          <Button variant="secondary" size="sm" loading={testing} onClick={() => test(() => sendReceiptPreview(website.id))}>
+            Email me a preview
+          </Button>
+          <Button variant="secondary" size="sm" loading={testing} disabled={!slackReady} onClick={() => test(() => sendSlackTest(website.id))}>
+            Send Slack test
+          </Button>
+        </div>
+        <Button type="submit" loading={pending}>
+          Save
+        </Button>
+      </div>
+      <p className="text-xs text-zinc-500">Save first, then send a test. Tests use the saved settings.</p>
+    </form>
   );
 }

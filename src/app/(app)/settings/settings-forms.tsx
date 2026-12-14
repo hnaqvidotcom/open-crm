@@ -23,6 +23,7 @@ export function ProfileCard({ profile }: { profile: Profile }) {
               title: String(fd.get("title") ?? ""),
               phone: String(fd.get("phone") ?? ""),
               email_notifications: fd.get("email_notifications") === "on",
+              slack_user_id: String(fd.get("slack_user_id") ?? ""),
             });
             if (res.ok) toast.success(res.message);
             else toast.error(res.error);
@@ -40,6 +41,12 @@ export function ProfileCard({ profile }: { profile: Profile }) {
             <Input name="phone" defaultValue={profile.phone ?? ""} />
           </Field>
         </div>
+        <Field
+          label="Slack member ID (optional)"
+          hint="Found automatically from your email. Only fill this in if your Slack email is different. Slack → your profile → ⋮ → Copy member ID."
+        >
+          <Input name="slack_user_id" defaultValue={profile.slack_user_id ?? ""} placeholder="U0123ABCD" className="font-mono" />
+        </Field>
         <Checkbox name="email_notifications" defaultChecked={profile.email_notifications} label="Email me when a lead is assigned to me" />
         <div className="flex justify-end">
           <Button type="submit" loading={pending}>

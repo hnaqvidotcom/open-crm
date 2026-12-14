@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
-import type { PersonalStage, Profile, Stage, Website } from "@/lib/types";
+import type { OutreachStage, PersonalStage, Profile, Stage, Website } from "@/lib/types";
 
 export const getStages = cache(async (): Promise<Stage[]> => {
   const supabase = await createClient();
@@ -42,3 +42,9 @@ export function assignableUsers(me: Profile, profiles: Profile[]) {
 export function byId<T extends { id: string }>(items: T[]) {
   return new Map(items.map((i) => [i.id, i]));
 }
+
+export const getOutreachStages = cache(async (): Promise<OutreachStage[]> => {
+  const supabase = await createClient();
+  const { data } = await supabase.from("outreach_stages").select("id, name, kind, position, color, event").order("position");
+  return (data ?? []) as OutreachStage[];
+});

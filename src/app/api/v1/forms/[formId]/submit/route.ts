@@ -1,7 +1,8 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseSubmission } from "@/lib/forms";
-import { allowedOrigin, apiKeyMatches, ipHash, isRateLimited, loadForm, notifyNewLead } from "@/lib/submissions";
+import { allowedOrigin, apiKeyMatches, ipHash, isRateLimited, loadForm } from "@/lib/submissions";
+import { runNewLeadFollowups, type NewLead } from "@/lib/lead-followups";
 import { hostnamesFromOrigins, verifyTurnstile, type TurnstileStatus } from "@/lib/turnstile";
 
 const HONEYPOT_KEYS = ["_hp", "_gotcha", "website_url_hp"];
@@ -155,7 +156,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/v1/form
         ...(turnstileStatus ? { turnstile: turnstileStatus } : {}),
       },
     })
-    .select("id, number, name, email")
+    .select("id, number, name, email, phone, company, message, meta")
     .single();
 
   if (error || !lead) {
@@ -163,8 +164,12 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/v1/form
     return NextResponse.json({ ok: false, error: "Could not save your submission. Please try again." }, { status: 500, headers });
   }
 
-  const leadName = lead.name || lead.email || `Lead #${lead.number}`;
-  after(() => notifyNewLead({ leadId: lead.id, leadName, assignedTo, loaded, data: parsed.data }).catch((e) => console.error("[submit] notify failed", e)));
+  // Receipt email, team notifications and Slack run after the response is sent.
+  after(() =>
+    runNewLeadFollowups({ lead: lead as NewLead, assignedTo, loaded, data: parsed.data }).catch((e) =>
+      console.error("[submit] follow-ups failed", e),
+    ),
+  );
 
   if (isHtmlForm) {
     if (form.settings.redirectUrl) return NextResponse.redirect(form.settings.redirectUrl, 303);

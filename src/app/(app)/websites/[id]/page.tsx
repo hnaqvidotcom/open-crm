@@ -12,7 +12,7 @@ import { SubmitButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createForm } from "../../actions/websites";
 import { RegenerateKeyButton } from "../website-dialogs";
-import { MembersEditor, WebsiteSettingsForm } from "./website-settings";
+import { FollowupSettings, MembersEditor, WebsiteSettingsForm } from "./website-settings";
 import { Time } from "@/components/ui/time";
 
 export const metadata: Metadata = { title: "Website" };
@@ -83,6 +83,13 @@ export default async function WebsitePage({ params }: PageProps<"/websites/[id]"
                 ))}
               </ul>
             )}
+          </Card>
+
+          <Card>
+            <CardHeader title="When a lead comes in" description="Confirmation email to the lead, and a Slack alert to your team." />
+            <div className="p-5">
+              <FollowupSettings website={w} slackReady={Boolean(process.env.SLACK_BOT_TOKEN)} defaultChannel={Boolean(process.env.SLACK_CHANNEL_ID)} />
+            </div>
           </Card>
 
           <Card>

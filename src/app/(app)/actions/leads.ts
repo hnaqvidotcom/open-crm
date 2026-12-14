@@ -6,8 +6,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { leadAssignedEmail, sendEmail } from "@/lib/email";
+import { notifyAssignment } from "@/lib/lead-followups";
+import { cleanSocials } from "@/lib/socials";
 import type { ActionResult } from "@/lib/types";
 
 const optionalText = z
@@ -33,30 +33,6 @@ const leadSchema = z.object({
   next_follow_up_at: z.string().nullable().optional(),
 });
 
-async function emailAssignee(leadIds: string[], assigneeId: string, actorId: string) {
-  if (assigneeId === actorId) return;
-  const admin = createAdminClient();
-  const [{ data: rep }, { data: leads }] = await Promise.all([
-    admin.from("profiles").select("email, email_notifications").eq("id", assigneeId).maybeSingle(),
-    admin.from("leads").select("id, name, email, number, website:websites(name)").in("id", leadIds.slice(0, 10)),
-  ]);
-  if (!rep?.email_notifications || !leads?.length) return;
-  if (leadIds.length === 1) {
-    const l = leads[0] as unknown as { id: string; name: string; email: string | null; number: number; website: { name: string } | null };
-    await sendEmail({
-      to: rep.email,
-      ...leadAssignedEmail({ leadName: l.name || l.email || `Lead #${l.number}`, website: l.website?.name, leadId: l.id }),
-    });
-  } else {
-    await sendEmail({
-      to: rep.email,
-      subject: `${leadIds.length} leads were assigned to you`,
-      html: `<p>${leadIds.length} leads were assigned to you. Open the CRM to see them.</p>`,
-      text: `${leadIds.length} leads were assigned to you.`,
-    });
-  }
-}
-
 export async function createLead(input: z.input<typeof leadSchema>): Promise<ActionResult<{ id: string }>> {
   const me = await requireUser();
   const parsed = leadSchema.safeParse(input);
@@ -76,7 +52,7 @@ export async function createLead(input: z.input<typeof leadSchema>): Promise<Act
     .select("id")
     .single();
   if (error) return { ok: false, error: error.message.includes("row-level") ? "You can't create a lead with that website or owner." : error.message };
-  if (assigned) after(() => emailAssignee([data.id], assigned, me.id));
+  if (assigned) after(() => notifyAssignment([data.id], assigned, me.id));
   revalidatePath("/leads");
   return { ok: true, data: { id: data.id } };
 }
@@ -84,7 +60,7 @@ export async function createLead(input: z.input<typeof leadSchema>): Promise<Act
 const updateSchema = leadSchema.partial().extend({ lost_reason: optionalText });
 
 export async function updateLead(id: string, input: z.input<typeof updateSchema>): Promise<ActionResult> {
-  await requireUser();
+  const me = await requireUser();
   const parsed = updateSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   const patch = Object.fromEntries(Object.entries(parsed.data).filter(([k]) => k in input));
@@ -93,6 +69,8 @@ export async function updateLead(id: string, input: z.input<typeof updateSchema>
   const supabase = await createClient();
   const { error } = await supabase.from("leads").update(patch).eq("id", id);
   if (error) return { ok: false, error: error.message };
+  const newOwner = patch.assigned_to;
+  if (typeof newOwner === "string") after(() => notifyAssignment([id], newOwner, me.id));
   refresh();
   return { ok: true, message: "Saved" };
 }
@@ -120,7 +98,7 @@ export async function assignLeads(ids: string[], userId: string | null): Promise
     return { ok: false, error: error.message.includes("row-level") ? "You can only assign leads to people on your team." : error.message };
   }
   if (!data?.length) return { ok: false, error: "No leads were updated." };
-  if (userId) after(() => emailAssignee(ids, userId, me.id));
+  if (userId) after(() => notifyAssignment(ids, userId, me.id));
   refresh();
   return { ok: true, message: userId ? `Assigned ${data.length} lead${data.length === 1 ? "" : "s"}` : "Unassigned" };
 }
@@ -165,6 +143,17 @@ export async function deleteActivity(id: string): Promise<ActionResult> {
   const supabase = await createClient();
   const { error } = await supabase.from("activities").delete().eq("id", id);
   if (error) return { ok: false, error: error.message };
+  refresh();
+  return { ok: true };
+}
+
+export async function updateLeadSocials(id: string, links: string[]): Promise<ActionResult> {
+  await requireUser();
+  const socials = cleanSocials(links);
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("leads").update({ socials }).eq("id", id).select("id");
+  if (error) return { ok: false, error: error.message };
+  if (!data?.length) return { ok: false, error: "You can't edit this lead." };
   refresh();
   return { ok: true };
 }

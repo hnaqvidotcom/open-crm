@@ -15,9 +15,12 @@ interface SendArgs {
   subject: string;
   html: string;
   text: string;
+  /** Defaults to EMAIL_FROM. Must be on a domain verified in Resend. */
+  from?: string | null;
+  replyTo?: string | null;
 }
 
-export async function sendEmail({ to, subject, html, text }: SendArgs): Promise<{ ok: boolean; error?: string }> {
+export async function sendEmail({ to, subject, html, text, from: fromOverride, replyTo }: SendArgs): Promise<{ ok: boolean; id?: string; error?: string }> {
   const r = resend();
   if (!r) {
     if (process.env.NODE_ENV !== "production") {
@@ -26,16 +29,16 @@ export async function sendEmail({ to, subject, html, text }: SendArgs): Promise<
     }
     return { ok: false, error: "Email is not configured (RESEND_API_KEY missing)." };
   }
-  const from = process.env.EMAIL_FROM || `${APP_NAME} <onboarding@resend.dev>`;
-  const { error } = await r.emails.send({ from, to, subject, html, text });
+  const from = fromOverride || process.env.EMAIL_FROM || `${APP_NAME} <onboarding@resend.dev>`;
+  const { data, error } = await r.emails.send({ from, to, subject, html, text, ...(replyTo ? { replyTo } : {}) });
   if (error) {
     console.error("[email] Resend error", error);
     return { ok: false, error: error.message };
   }
-  return { ok: true };
+  return { ok: true, id: data?.id };
 }
 
-function escapeHtml(s: string) {
+export function escapeHtml(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
