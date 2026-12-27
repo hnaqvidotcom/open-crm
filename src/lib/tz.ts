@@ -61,3 +61,12 @@ export function addDays(key: string, n: number) {
   const [y, m, d] = key.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
+
+/** The UTC instant of a wall-clock time ("08:00") on a "YYYY-MM-DD" day in the zone. */
+export function zonedTime(key: string, time: string, tz: string) {
+  const [y, m, d] = key.split("-").map(Number);
+  const [h, min] = time.split(":").map(Number);
+  const guess = Date.UTC(y, m - 1, d, h, min);
+  const first = guess - offsetMinutes(tz, new Date(guess)) * 60000;
+  return new Date(guess - offsetMinutes(tz, new Date(first)) * 60000);
+}

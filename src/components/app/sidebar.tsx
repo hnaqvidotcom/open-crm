@@ -7,6 +7,7 @@ import {
   Columns3,
   CheckSquare,
   Gauge,
+  PenLine,
   Send,
   Globe,
   KanbanSquare,
@@ -40,6 +41,7 @@ const OUTREACH_NAV: { href: string; label: string; icon: React.ElementType }[] =
   { href: "/outreach", label: "Overview", icon: Gauge },
   { href: "/outreach/prospects", label: "Prospects", icon: Send },
   { href: "/outreach/board", label: "Outreach board", icon: Columns3 },
+  { href: "/outreach/content", label: "Content", icon: PenLine },
 ];
 
 export function Sidebar({ me, badges }: { me: Me; badges: { tasks: number } }) {

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const db = new PGlite();
 process.on("unhandledRejection", (e) => { console.error("ERROR:", e.message, e.where ?? "", e.position ?? ""); process.exit(1); });
-const migrations = ["0001_init.sql", "0002_followups_outreach.sql"].map((f) => readFileSync(fileURLToPath(new URL(`../migrations/${f}`, import.meta.url)), "utf8"));
+const migrations = ["0001_init.sql", "0002_followups_outreach.sql", "0003_content.sql"].map((f) => readFileSync(fileURLToPath(new URL(`../migrations/${f}`, import.meta.url)), "utf8"));
 
 await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
@@ -181,6 +181,32 @@ check("manager can't set other team's target", !!(await throws(U.M, `insert into
 check("rep can't set own target", !!(await throws(U.R1, `insert into outreach_targets (user_id, metric, daily_target) values ('${U.R1}','message_sent',5)`)));
 check("rep reads own target", (await as(U.R1, "select * from outreach_targets")).rows.length === 1);
 check("rep can't edit outreach stages", !!(await throws(U.R1, `insert into outreach_stages (name) values ('x')`)));
+
+// --- LinkedIn content ---
+check("rep creates own content profile", (await as(U.R1, `insert into content_profiles (user_id, niche) values ('${U.R1}','SaaS') returning user_id`)).rows.length === 1);
+check("rep can't create a profile for someone else", !!(await throws(U.R1, `insert into content_profiles (user_id) values ('${U.R2}')`)));
+check("manager edits team rep's content profile", (await as(U.M, `update content_profiles set niche='Fintech' where user_id='${U.R1}' returning user_id`)).rows.length === 1);
+check("manager can't create a profile for another team", !!(await throws(U.M, `insert into content_profiles (user_id) values ('${U.R2}')`)));
+check("bad posting day rejected", !!(await throws(U.R1, `update content_profiles set post_days='{7}' where user_id='${U.R1}'`)));
+await db.exec(`
+  insert into content_posts (user_id, post_date, slot, scheduled_at, body) values
+    ('${U.R1}', current_date, 1, now() - interval '10 minutes', E'Due now\n\nMore text'),
+    ('${U.R1}', current_date, 2, now() + interval '2 hours', 'Later'),
+    ('${U.R1}', current_date - 1, 1, now() - interval '1 day', 'Old'),
+    ('${U.R2}', current_date, 1, now() - interval '10 minutes', 'Other rep');
+`);
+check("rep sees only own posts", (await as(U.R1, "select id from content_posts")).rows.length === 3);
+check("manager sees team posts only", (await as(U.M, "select id from content_posts")).rows.length === 3);
+check("admin sees all posts", (await as(U.A, "select id from content_posts")).rows.length === 4);
+check("rep can't change another rep's post", (await as(U.R1, `update content_posts set body='x' where user_id='${U.R2}' returning id`)).rows.length === 0);
+check("rep can't move a post to someone else", !!(await throws(U.R1, `update content_posts set user_id='${U.R2}', slot=4 where slot=2`)));
+check("one post per slot", !!(await throws(U.R1, `insert into content_posts (user_id, post_date, slot, scheduled_at, body) values ('${U.R1}', current_date, 1, now(), 'dupe')`)));
+check("reminder sent for the due post only", (await as(U.R1, "select claim_content_reminders() as n")).rows[0].n === 1);
+check("reminder sent once", (await as(U.R1, "select claim_content_reminders() as n")).rows[0].n === 0);
+const rem = (await as(U.R1, "select body, link from notifications where title='Time to post on LinkedIn'")).rows;
+check("reminder shows the first line and links to the day", rem.length === 1 && rem[0].body === "Due now" && rem[0].link.startsWith("/outreach/content?date="));
+check("other rep not reminded by someone else's call", (await as(U.R2, "select id from notifications where title='Time to post on LinkedIn'")).rows.length === 0);
+check("rep adds own note, not others'", (await as(U.R1, `insert into content_notes (user_id, body) values ('${U.R1}','A client asked about pricing') returning id`)).rows.length === 1 && !!(await throws(U.R1, `insert into content_notes (user_id, body) values ('${U.R2}','x')`)));
 
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED");
 process.exit(fails ? 1 : 0);

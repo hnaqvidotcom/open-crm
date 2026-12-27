@@ -250,3 +250,45 @@ export interface OutreachTarget {
   metric: OutreachMetric;
   daily_target: number;
 }
+
+// --- LinkedIn content -----------------------------------------------------------
+export interface ContentProfile {
+  user_id: string;
+  enabled: boolean;
+  website_id: string | null;
+  niche: string;
+  audience: string;
+  offer: string;
+  voice: string;
+  experience: string;
+  avoid: string;
+  sample_posts: string;
+  time_zone: string;
+  post_times: string[];
+  post_days: number[];
+  updated_at: string;
+}
+
+export interface ContentNote {
+  id: string;
+  user_id: string;
+  body: string;
+  used_at: string | null;
+  created_at: string;
+}
+
+export interface ContentPost {
+  id: string;
+  user_id: string;
+  post_date: string;
+  slot: number;
+  scheduled_at: string;
+  format: string;
+  body: string;
+  graphic: { kind: "quote" | "checklist" | "stat"; title: string; items?: string[]; value?: string } | null;
+  photo_idea: string | null;
+  photo_path: string | null;
+  status: "ready" | "posted" | "skipped";
+  posted_at: string | null;
+  posted_url: string | null;
+}

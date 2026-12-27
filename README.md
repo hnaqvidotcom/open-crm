@@ -45,6 +45,13 @@ Free to self-host. MIT licensed.
 - **Daily outreach targets** per person, with a team view for managers
 - Follow-up reminders, **CSV import** (Sales Navigator, Apollo or any spreadsheet) and **convert to lead** to move a prospect into the main pipeline
 
+**Daily LinkedIn content**
+- Each person gets posts for the day in the **Content** tab, with the time to publish in both their own and their prospects' time zone, and a reminder when a post is due
+- Posts are written from a content profile (niche, audience, voice, real experience) and quick work notes, so they don't read as generic
+- Live checks for engagement bait, worn-out phrases, repetition and other things LinkedIn holds back
+- Branded graphics to download, photo upload, one-click copy, and a team view of what was published
+- Written by Claude Code on your own plan, with no API key. People publish by hand; nothing automates LinkedIn
+
 **Security**
 - Invite-only accounts with three roles: **Admin**, **Manager** and **Sales rep / SDR**
 - Email + password, then a **one-time code by email on every login** (sent through Resend)
@@ -61,6 +68,7 @@ Free to self-host. MIT licensed.
 | Set targets | For anyone | For their reps | — (sees their own) |
 | Invite people | Any role | Reps, onto their own team | — |
 | Outreach prospects | All | Their team's, plus their own | Only their own |
+| LinkedIn content and profiles | All | Their team's, plus their own | Only their own |
 | Set daily outreach targets | For anyone | For their reps | — (sees their own) |
 | Websites, forms, pipeline and outreach stages | ✓ | — | — |
 
@@ -77,7 +85,8 @@ You need Node 20.9 or newer, a free [Supabase](https://supabase.com) project and
 1. Create a Supabase project.
 2. Open **SQL Editor**, paste the contents of [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) and run it.
    This creates the tables, the security rules and a default pipeline.
-   Then do the same with [`supabase/migrations/0002_followups_outreach.sql`](supabase/migrations/0002_followups_outreach.sql) (receipt emails, Slack, social links and the outreach section).
+   Then do the same with [`supabase/migrations/0002_followups_outreach.sql`](supabase/migrations/0002_followups_outreach.sql) (receipt emails, Slack, social links and the outreach section),
+   and then [`supabase/migrations/0003_content.sql`](supabase/migrations/0003_content.sql) (daily LinkedIn content).
    Run migrations in order, once each. When you update the CRM, run any new migration **before** deploying the new code.
 3. Go to **Authentication → Sign In / Providers**. Turn off **Allow new users to sign up**, but keep the **Email** provider itself enabled — the CRM signs people in with email + password.
    Accounts are created only through invitations, which the server creates with the service key.
@@ -142,6 +151,16 @@ Use **Email me a preview** to see it before turning it on.
 5. Redeploy, then use **Send Slack test** on a website's page.
 
 Reps are tagged by matching their CRM email to their Slack email. If someone uses a different email in Slack, they can paste their Slack member ID under **Settings → Your profile**.
+
+### Daily LinkedIn content
+
+Posts are written by [Claude Code](https://claude.com/claude-code) running on your computer, and saved straight to Supabase.
+
+1. In the CRM, open **Outreach → Content** and fill in a content profile for each person. Niche and audience are required; real experience and sample posts make the biggest difference.
+2. In Claude Code, open this project folder (it needs `.env.local` and Node 22.18 or newer) and run `/linkedin-posts`.
+3. To run it every day, ask Claude Code to schedule the `linkedin-posts` skill each morning. The computer has to be on and online. Each run fills any empty slots for today and tomorrow, and never overwrites an existing post.
+
+The writing rules are in [`.claude/skills/linkedin-posts/SKILL.md`](.claude/skills/linkedin-posts/SKILL.md). The wording checks are in [`src/lib/content-check.ts`](src/lib/content-check.ts).
 
 ### Deploy
 
